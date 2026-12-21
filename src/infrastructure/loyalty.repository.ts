@@ -74,10 +74,10 @@ export async function lockCardOfCustomer(tx: PoolConnection, venueId: string, cu
 }
 
 export async function lockCard(tx: PoolConnection, venueId: string, cardId: string): Promise<Card | null> {
-  const [rows] = await tx.query<RowDataPacket[]>('SELECT * FROM loyalty_cards WHERE venue_id = ? AND id = ? FOR UPDATE', [
-    venueId,
-    cardId,
-  ]);
+  const [rows] = await tx.query<RowDataPacket[]>(
+    'SELECT * FROM loyalty_cards WHERE venue_id = ? AND id = ? FOR UPDATE',
+    [venueId, cardId],
+  );
   return rows[0] === undefined ? null : toCard(rows[0]);
 }
 

@@ -38,7 +38,8 @@ beforeEach(async () => {
 
 const collected = (customerId: string | null, orderId = randomUUID()) =>
   withTransaction(db.pool, (tx) => loyalty.onCollected(tx, VENUE_ID, { order_id: orderId, customer_id: customerId }));
-const cancelled = (orderId: string) => withTransaction(db.pool, (tx) => loyalty.onCancelled(tx, VENUE_ID, { order_id: orderId }));
+const cancelled = (orderId: string) =>
+  withTransaction(db.pool, (tx) => loyalty.onCancelled(tx, VENUE_ID, { order_id: orderId }));
 
 async function stampEvents(): Promise<Record<string, unknown>[]> {
   const [rows] = await db.pool.query<RowDataPacket[]>(
@@ -77,7 +78,12 @@ describe('stamps from collected orders', () => {
     await collected(ANA);
     await collected(ANA);
     const card = (await asCustomer('/me/loyalty', ANA)).body;
-    expect(card).toMatchObject({ stamps: 2, stamps_required: 10, rewards_available: 0, reward_label: 'Una ración gratis' });
+    expect(card).toMatchObject({
+      stamps: 2,
+      stamps_required: 10,
+      rewards_available: 0,
+      reward_label: 'Una ración gratis',
+    });
     const events = await stampEvents();
     expect(events).toHaveLength(2);
     expect(events[1]).toEqual({ customer_id: ANA, card_id: card.card_id, stamps: 2, rewards_available: 0 });
@@ -188,7 +194,10 @@ describe('PUT /loyalty/program', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual(body);
     expectMatchesOpenApi(response, 'growth', 'putLoyaltyProgram');
-    expect((await asCustomer('/me/loyalty', ANA)).body).toMatchObject({ stamps_required: 8, reward_label: 'Un pincho gratis' });
+    expect((await asCustomer('/me/loyalty', ANA)).body).toMatchObject({
+      stamps_required: 8,
+      reward_label: 'Un pincho gratis',
+    });
   });
 
   it.each([

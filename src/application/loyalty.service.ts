@@ -29,7 +29,11 @@ export interface LoyaltyService {
   /** Uses one reward of the card. */
   redeem(venueId: string, cardId: string, staffId: string): Promise<LoyaltyCardBody | 'not_found' | 'already_redeemed'>;
   /** Adds the stamp of a collected order of an account holder, once per order. Guests get no stamp. */
-  onCollected(tx: PoolConnection, venueId: string, data: { order_id: string; customer_id: string | null }): Promise<void>;
+  onCollected(
+    tx: PoolConnection,
+    venueId: string,
+    data: { order_id: string; customer_id: string | null },
+  ): Promise<void>;
   /** Takes back the stamp of an order cancelled after it was collected, once. */
   onCancelled(tx: PoolConnection, venueId: string, data: { order_id: string }): Promise<void>;
 }
@@ -74,7 +78,12 @@ export function createLoyaltyService(deps: { pool: DbPool }): LoyaltyService {
       const program = await readProgram(tx, venueId);
       if (!program.active) return;
       const card = await lockCardOfCustomer(tx, venueId, data.customer_id);
-      const first = await addLedgerLine(tx, { card_id: card.id, order_id: data.order_id, kind: 'stamp', staff_id: null });
+      const first = await addLedgerLine(tx, {
+        card_id: card.id,
+        order_id: data.order_id,
+        kind: 'stamp',
+        staff_id: null,
+      });
       if (!first) return;
       const balance = addStamp(card, program.stamps_required);
       await saveBalance(tx, card.id, balance);
@@ -91,7 +100,12 @@ export function createLoyaltyService(deps: { pool: DbPool }): LoyaltyService {
       if (cardId === null) return;
       const card = await lockCard(tx, venueId, cardId);
       if (card === null) return;
-      const first = await addLedgerLine(tx, { card_id: card.id, order_id: data.order_id, kind: 'reversal', staff_id: null });
+      const first = await addLedgerLine(tx, {
+        card_id: card.id,
+        order_id: data.order_id,
+        kind: 'reversal',
+        staff_id: null,
+      });
       if (!first) return;
       const program = await readProgram(tx, venueId);
       await saveBalance(tx, card.id, removeStamp(card, program.stamps_required));
