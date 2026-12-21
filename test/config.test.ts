@@ -24,7 +24,6 @@ describe('loadGrowthConfig', () => {
   });
 
   it('refuses a missing JWKS URL', () => {
-    const { JWKS_URL: _jwks, ...rest } = base;
-    expect(() => loadGrowthConfig(rest)).toThrow();
+    expect(() => loadGrowthConfig({ ...base, JWKS_URL: undefined })).toThrow();
   });
 });

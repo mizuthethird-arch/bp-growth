@@ -55,13 +55,17 @@ async function asCustomer(path: string, customerId: string) {
   return request(testApp(identity, db.pool)).get(`/api/v1${path}`).set('Cookie', `__Host-bp_c_at=${token}`);
 }
 
-async function asStaff(method: 'put' | 'post', path: string, permissions: string[], extra = {}, csrf = true) {
-  const token = await identity.signStaff(permissions, extra);
-  let call = request(testApp(identity, db.pool))
-    [method](`/api/v1${path}`)
-    .set('Cookie', `__Host-bp_s_at=${token}; __Host-bp_csrf=${CSRF}`);
-  if (csrf) call = call.set('Origin', ORIGIN).set('X-CSRF-Token', CSRF);
-  return call;
+async function asStaff(
+  method: 'put' | 'post',
+  path: string,
+  permissions: string[],
+  options: { extra?: Record<string, unknown>; csrf?: boolean; body?: object } = {},
+) {
+  const token = await identity.signStaff(permissions, options.extra);
+  const agent = request(testApp(identity, db.pool));
+  let call = agent[method](`/api/v1${path}`).set('Cookie', `__Host-bp_s_at=${token}; __Host-bp_csrf=${CSRF}`);
+  if (options.csrf !== false) call = call.set('Origin', ORIGIN).set('X-CSRF-Token', CSRF);
+  return options.body === undefined ? call : call.send(options.body);
 }
 
 async function cardId(customerId: string): Promise<string> {
@@ -180,7 +184,7 @@ describe('GET /me/loyalty', () => {
 describe('PUT /loyalty/program', () => {
   it('lets growth.manage change the card size, the reward and whether it is on', async () => {
     const body = { stamps_required: 8, reward_label: 'Un pincho gratis', active: true };
-    const response = await asStaff('put', '/loyalty/program', ['growth.manage']).send(body);
+    const response = await asStaff('put', '/loyalty/program', ['growth.manage'], { body });
     expect(response.status).toBe(200);
     expect(response.body).toEqual(body);
     expectMatchesOpenApi(response, 'growth', 'putLoyaltyProgram');
@@ -194,15 +198,15 @@ describe('PUT /loyalty/program', () => {
     { stamps_required: 10, reward_label: 'x', active: true, venue_id: 'other' },
     { stamps_required: 10, reward_label: 'x' },
   ])('refuses the body %j', async (body) => {
-    const response = await asStaff('put', '/loyalty/program', ['growth.manage']).send(body);
+    const response = await asStaff('put', '/loyalty/program', ['growth.manage'], { body });
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('validation_error');
   });
 
   it('refuses staff without growth.manage, and without the CSRF pair', async () => {
     const body = { stamps_required: 8, reward_label: 'x', active: true };
-    expect((await asStaff('put', '/loyalty/program', ['payments.comp']).send(body)).status).toBe(403);
-    expect((await asStaff('put', '/loyalty/program', ['growth.manage'], {}, false).send(body)).status).toBe(403);
+    expect((await asStaff('put', '/loyalty/program', ['payments.comp'], { body })).status).toBe(403);
+    expect((await asStaff('put', '/loyalty/program', ['growth.manage'], { csrf: false, body })).status).toBe(403);
   });
 });
 
@@ -234,11 +238,11 @@ describe('POST /loyalty/cards/{id}/redeem', () => {
     const id = await cardWithReward();
     expect((await asStaff('post', `/loyalty/cards/${id}/redeem`, ['growth.manage'])).status).toBe(403);
     const oldPin = { amr: 'pin', iat: Math.floor(Date.now() / 1000) - 600 };
-    const stale = await asStaff('post', `/loyalty/cards/${id}/redeem`, ['payments.comp'], oldPin);
+    const stale = await asStaff('post', `/loyalty/cards/${id}/redeem`, ['payments.comp'], { extra: oldPin });
     expect(stale.status).toBe(403);
     expect(stale.body.error.code).toBe('reauth_required');
-    expect((await asStaff('post', `/loyalty/cards/${id}/redeem`, ['payments.comp'], {}, false)).status).toBe(403);
-    const freshPin = await asStaff('post', `/loyalty/cards/${id}/redeem`, ['payments.comp'], { amr: 'pin' });
+    expect((await asStaff('post', `/loyalty/cards/${id}/redeem`, ['payments.comp'], { csrf: false })).status).toBe(403);
+    const freshPin = await asStaff('post', `/loyalty/cards/${id}/redeem`, ['payments.comp'], { extra: { amr: 'pin' } });
     expect(freshPin.status).toBe(200);
   });
 });
