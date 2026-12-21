@@ -2,10 +2,11 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createAuth, createLogger, type Broker, type DbPool } from '@barpraza/service-kit';
 import { BAR_PRAZA_VENUE_ID } from '@barpraza/testing';
-import type { Express } from 'express';
+import type { Express, RequestHandler } from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/app.js';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
+import { createPromotionsService } from '../src/application/promotions.service.js';
 
 export const VENUE_ID = BAR_PRAZA_VENUE_ID;
 export const ORIGIN = 'https://bp.localhost';
@@ -47,6 +48,7 @@ export async function startIdentity() {
     signStaff: (permissions: string[], extra: Record<string, unknown> = {}) =>
       sign('staff', STAFF_ID, { venue_id: VENUE_ID, role: 'staff', permissions, ...extra }),
     signCustomer: (sub: string) => sign('customer', sub, {}),
+    signService: (scope: string) => sign('service', 'ordering', { scope }),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
@@ -54,13 +56,19 @@ export async function startIdentity() {
 export type Identity = Awaited<ReturnType<typeof startIdentity>>;
 
 /** The app under test, wired like main.ts. */
-export function testApp(identity: Identity, pool: DbPool): Express {
+export function testApp(
+  identity: Identity,
+  pool: DbPool,
+  checkLimit: RequestHandler = (_req, _res, next) => next(),
+): Express {
   return buildApp({
     serviceName: 'bp-growth',
     pool,
     logger: createLogger('silent'),
     broker,
     loyalty: createLoyaltyService({ pool }),
+    promotions: createPromotionsService({ pool }),
+    checkLimit,
     auth: identity.auth,
     csrf: { allowedOrigins: [ORIGIN], cookieName: '__Host-bp_csrf' },
     staffCookie: '__Host-bp_s_at',

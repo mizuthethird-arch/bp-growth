@@ -4,6 +4,7 @@ import { startMysql, startRabbit, type MysqlHandle, type RabbitHandle, type Test
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
+import { createPromotionsService } from '../src/application/promotions.service.js';
 import { consumeOrders, GROWTH_BINDINGS, GROWTH_QUEUE } from '../src/consumers/loyalty.consumer.js';
 import { VENUE_ID } from './helpers.js';
 
@@ -21,7 +22,13 @@ beforeAll(async () => {
   rabbit = await startRabbit();
   db = await mysql.createDatabase({ migrationsDir: 'migrations' });
   broker = createBroker(rabbit.url, { declareExchanges: true });
-  consumer = await consumeOrders({ broker, pool: db.pool, loyalty: createLoyaltyService({ pool: db.pool }), onError });
+  consumer = await consumeOrders({
+    broker,
+    pool: db.pool,
+    loyalty: createLoyaltyService({ pool: db.pool }),
+    promotions: createPromotionsService({ pool: db.pool }),
+    onError,
+  });
 });
 
 afterAll(async () => {
@@ -58,9 +65,9 @@ async function stamps(): Promise<number> {
 }
 
 describe('the growth.events consumer', () => {
-  it('listens to collected and cancelled orders on its own queue', () => {
+  it('listens to created, collected and cancelled orders on its own queue', () => {
     expect(GROWTH_QUEUE).toBe('growth.events');
-    expect(GROWTH_BINDINGS).toEqual(['order.collected', 'order.cancelled']);
+    expect(GROWTH_BINDINGS).toEqual(['order.collected', 'order.cancelled', 'order.created']);
   });
 
   it('adds a stamp for order.collected once, even when the message comes twice, and takes it back on order.cancelled', async () => {
@@ -81,5 +88,45 @@ describe('the growth.events consumer', () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     const [rows] = await db.pool.query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM loyalty_cards');
     expect(Number(rows[0]?.['n'])).toBe(1);
+  });
+
+  it('counts the redemption of order.created once, and nothing for an order without a code', async () => {
+    const promotion = randomUUID();
+    await db.pool.query("INSERT INTO promotions (id, venue_id, code, kind, value) VALUES (?, ?, 'BUS', 'fixed', 100)", [
+      promotion,
+      VENUE_ID,
+    ]);
+    const order = randomUUID();
+    const event = envelope('order.created', {
+      order_id: order,
+      number: 1,
+      channel: 'app',
+      pickup_at: '2026-12-21T12:00:00.000Z',
+      customer_id: ANA,
+      promotion_id: promotion,
+      discount_cents: 100,
+      total_cents: 900,
+    });
+    await publish(event);
+    await publish(event);
+    await publish(
+      envelope('order.created', {
+        order_id: randomUUID(),
+        number: 2,
+        channel: 'app',
+        pickup_at: '2026-12-21T12:00:00.000Z',
+        total_cents: 500,
+      }),
+    );
+    const count = async () => {
+      const [rows] = await db.pool.query<RowDataPacket[]>(
+        'SELECT COUNT(*) AS n FROM promotion_redemptions WHERE promotion_id = ?',
+        [promotion],
+      );
+      return Number(rows[0]?.['n']);
+    };
+    await vi.waitFor(async () => expect(await count()).toBe(1), { timeout: 10_000 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await count()).toBe(1);
   });
 });

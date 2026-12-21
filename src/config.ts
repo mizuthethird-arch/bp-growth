@@ -8,6 +8,7 @@ export function loadGrowthConfig(source: EnvSource = process.env) {
       VALKEY_URL: z.url(),
       JWKS_URL: z.url(),
       JWT_ISSUER: z.string().min(1),
+      PROMO_CHECKS_PER_IP_PER_MINUTE: z.coerce.number().int().min(1).default(20),
       VENUE_ID: z.string().min(1).default('11111111-1111-1111-1111-111111111111'),
       STAFF_COOKIE: z.string().min(1).default('__Host-bp_s_at'),
       CUSTOMER_COOKIE: z.string().min(1).default('__Host-bp_c_at'),
