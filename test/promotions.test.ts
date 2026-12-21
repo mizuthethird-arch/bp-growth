@@ -5,7 +5,7 @@ import type { RowDataPacket } from 'mysql2';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPromotionsService } from '../src/application/promotions.service.js';
-import { CSRF, ORIGIN, startIdentity, testApp, VENUE_ID, type Identity } from './helpers.js';
+import { CSRF, ORIGIN, startIdentity, testApp, type Identity } from './helpers.js';
 
 const ANA = '55555555-5555-4555-8555-555555555551';
 
@@ -57,7 +57,7 @@ describe('POST /promotions', () => {
     const res = await create({ code: 'verano10', kind: 'percent', value: 10 });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ code: 'VERANO10', kind: 'percent', value: 10, min_basket_cents: 0, redemptions: 0 });
-    await expectMatchesOpenApi('growth', 'POST', '/promotions', 201, res.body);
+    expectMatchesOpenApi(res, 'growth', 'postPromotions');
   });
 
   it('refuses the same code twice, whatever its case', async () => {
@@ -95,7 +95,7 @@ describe('POST /orders/quote/promo', () => {
     const res = await check({ code: ' verano10 ', subtotal_cents: 2000 });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ code: 'VERANO10', discount_cents: 200, total_cents: 1800 });
-    await expectMatchesOpenApi('growth', 'POST', '/orders/quote/promo', 200, res.body);
+    expectMatchesOpenApi(res, 'growth', 'postOrdersQuotePromo');
   });
 
   it.each([
@@ -106,7 +106,7 @@ describe('POST /orders/quote/promo', () => {
     const res = await check(body);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe(code);
-    await expectMatchesOpenApi('growth', 'POST', '/orders/quote/promo', 409, res.body);
+    expectMatchesOpenApi(res, 'growth', 'postOrdersQuotePromo');
   });
 
   it('answers 409 promo_expired for a code that ended', async () => {
@@ -152,7 +152,7 @@ describe('POST /internal/promotions/evaluate', () => {
     await create({ code: 'FIXED', kind: 'fixed', value: 300 });
     const res = await evaluate({ code: 'FIXED', subtotal_cents: 1000, customer_id: ANA });
     expect(res.body).toMatchObject({ discount_cents: 300, total_cents: 700 });
-    await expectMatchesOpenApi('growth', 'POST', '/internal/promotions/evaluate', 200, res.body);
+    expectMatchesOpenApi(res, 'growth', 'postInternalPromotionsEvaluate');
   });
 
   it('needs the promotions.evaluate scope and refuses a staff cookie', async () => {
