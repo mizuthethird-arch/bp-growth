@@ -56,7 +56,11 @@ export async function startIdentity() {
 export type Identity = Awaited<ReturnType<typeof startIdentity>>;
 
 /** The app under test, wired like main.ts. */
-export function testApp(identity: Identity, pool: DbPool, checkLimit: RequestHandler = (_req, _res, next) => next()): Express {
+export function testApp(
+  identity: Identity,
+  pool: DbPool,
+  checkLimit: RequestHandler = (_req, _res, next) => next(),
+): Express {
   return buildApp({
     serviceName: 'bp-growth',
     pool,

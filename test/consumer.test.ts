@@ -22,7 +22,13 @@ beforeAll(async () => {
   rabbit = await startRabbit();
   db = await mysql.createDatabase({ migrationsDir: 'migrations' });
   broker = createBroker(rabbit.url, { declareExchanges: true });
-  consumer = await consumeOrders({ broker, pool: db.pool, loyalty: createLoyaltyService({ pool: db.pool }), promotions: createPromotionsService({ pool: db.pool }), onError });
+  consumer = await consumeOrders({
+    broker,
+    pool: db.pool,
+    loyalty: createLoyaltyService({ pool: db.pool }),
+    promotions: createPromotionsService({ pool: db.pool }),
+    onError,
+  });
 });
 
 afterAll(async () => {
@@ -86,14 +92,26 @@ describe('the growth.events consumer', () => {
 
   it('counts the redemption of order.created once, and nothing for an order without a code', async () => {
     const promotion = randomUUID();
-    await db.pool.query("INSERT INTO promotions (id, venue_id, code, kind, value) VALUES (?, ?, 'BUS', 'fixed', 100)", [promotion, VENUE_ID]);
+    await db.pool.query("INSERT INTO promotions (id, venue_id, code, kind, value) VALUES (?, ?, 'BUS', 'fixed', 100)", [
+      promotion,
+      VENUE_ID,
+    ]);
     const order = randomUUID();
-    const event = envelope('order.created', { order_id: order, customer_id: ANA, promotion_id: promotion, discount_cents: 100, total_cents: 900 });
+    const event = envelope('order.created', {
+      order_id: order,
+      customer_id: ANA,
+      promotion_id: promotion,
+      discount_cents: 100,
+      total_cents: 900,
+    });
     await publish(event);
     await publish(event);
     await publish(envelope('order.created', { order_id: randomUUID(), total_cents: 500 }));
     const count = async () => {
-      const [rows] = await db.pool.query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM promotion_redemptions WHERE promotion_id = ?', [promotion]);
+      const [rows] = await db.pool.query<RowDataPacket[]>(
+        'SELECT COUNT(*) AS n FROM promotion_redemptions WHERE promotion_id = ?',
+        [promotion],
+      );
       return Number(rows[0]?.['n']);
     };
     await vi.waitFor(async () => expect(await count()).toBe(1), { timeout: 10_000 });

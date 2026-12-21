@@ -74,12 +74,17 @@ export function registerPromotionRoutes(app: Express, deps: PromotionRouteDeps):
     answer(res, await deps.promotions.evaluate(deps.venueId, { ...input.data, customer_id: null }));
   });
 
-  app.post('/internal/promotions/evaluate', noStore, deps.auth.requireService('promotions.evaluate'), async (req, res) => {
-    const input = evaluateInput.safeParse(req.body);
-    if (!input.success) {
-      refuse(res, 400, 'validation_error', 'Send code, subtotal_cents and customer_id.');
-      return;
-    }
-    answer(res, await deps.promotions.evaluate(deps.venueId, input.data));
-  });
+  app.post(
+    '/internal/promotions/evaluate',
+    noStore,
+    deps.auth.requireService('promotions.evaluate'),
+    async (req, res) => {
+      const input = evaluateInput.safeParse(req.body);
+      if (!input.success) {
+        refuse(res, 400, 'validation_error', 'Send code, subtotal_cents and customer_id.');
+        return;
+      }
+      answer(res, await deps.promotions.evaluate(deps.venueId, input.data));
+    },
+  );
 }

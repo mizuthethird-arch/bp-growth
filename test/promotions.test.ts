@@ -45,7 +45,12 @@ const evaluate = async (body: object, scope = 'promotions.evaluate') =>
     .send(body);
 const redeem = (promotionId: string | null, customerId: string | null = null, orderId = randomUUID()) =>
   withTransaction(db.pool, (tx) =>
-    promotions.onOrderCreated(tx, { order_id: orderId, customer_id: customerId, promotion_id: promotionId, discount_cents: 100 }),
+    promotions.onOrderCreated(tx, {
+      order_id: orderId,
+      customer_id: customerId,
+      promotion_id: promotionId,
+      discount_cents: 100,
+    }),
   );
 const redemptions = async (): Promise<number> => {
   const [rows] = await db.pool.query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM promotion_redemptions');
@@ -56,7 +61,13 @@ describe('POST /promotions', () => {
   it('creates a code in upper case and matches the contract', async () => {
     const res = await create({ code: 'verano10', kind: 'percent', value: 10 });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ code: 'VERANO10', kind: 'percent', value: 10, min_basket_cents: 0, redemptions: 0 });
+    expect(res.body).toMatchObject({
+      code: 'VERANO10',
+      kind: 'percent',
+      value: 10,
+      min_basket_cents: 0,
+      redemptions: 0,
+    });
     expectMatchesOpenApi(res, 'growth', 'postPromotions');
   });
 
@@ -72,7 +83,10 @@ describe('POST /promotions', () => {
     ['a value of 0', { code: 'ABC', kind: 'fixed', value: 0 }],
     ['a code with a space', { code: 'A B', kind: 'fixed', value: 100 }],
     ['a code too short', { code: 'AB', kind: 'fixed', value: 100 }],
-    ['an end before the start', { code: 'ABC', kind: 'fixed', value: 100, starts_at: '2026-12-22T00:00:00Z', ends_at: '2026-12-21T00:00:00Z' }],
+    [
+      'an end before the start',
+      { code: 'ABC', kind: 'fixed', value: 100, starts_at: '2026-12-22T00:00:00Z', ends_at: '2026-12-21T00:00:00Z' },
+    ],
     ['a limit of 0', { code: 'ABC', kind: 'fixed', value: 100, max_redemptions: 0 }],
     ['an unknown field', { code: 'ABC', kind: 'fixed', value: 100, extra: 1 }],
   ])('refuses %s', async (_name, body) => {
@@ -122,7 +136,9 @@ describe('POST /orders/quote/promo', () => {
 
   it('is stopped by the rate limit', async () => {
     const stop = (_req: unknown, res: { status: (n: number) => { end: () => void } }) => res.status(429).end();
-    const res = await request(testApp(identity, db.pool, stop as never)).post('/api/v1/orders/quote/promo').send({ code: 'X', subtotal_cents: 1 });
+    const res = await request(testApp(identity, db.pool, stop as never))
+      .post('/api/v1/orders/quote/promo')
+      .send({ code: 'X', subtotal_cents: 1 });
     expect(res.status).toBe(429);
   });
 });
@@ -143,7 +159,9 @@ describe('POST /internal/promotions/evaluate', () => {
   it('checks the limit per customer only for that customer', async () => {
     const made = await create({ code: 'ONCE', kind: 'fixed', value: 100, per_customer_limit: 1 });
     await redeem(made.body.id as string, ANA);
-    expect((await evaluate({ code: 'ONCE', subtotal_cents: 1000, customer_id: ANA })).body.error.code).toBe('promo_used_up');
+    expect((await evaluate({ code: 'ONCE', subtotal_cents: 1000, customer_id: ANA })).body.error.code).toBe(
+      'promo_used_up',
+    );
     expect((await evaluate({ code: 'ONCE', subtotal_cents: 1000, customer_id: randomUUID() })).status).toBe(200);
     expect((await evaluate({ code: 'ONCE', subtotal_cents: 1000 })).status).toBe(200);
   });
