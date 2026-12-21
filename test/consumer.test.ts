@@ -99,6 +99,9 @@ describe('the growth.events consumer', () => {
     const order = randomUUID();
     const event = envelope('order.created', {
       order_id: order,
+      number: 1,
+      channel: 'app',
+      pickup_at: '2026-12-21T12:00:00.000Z',
       customer_id: ANA,
       promotion_id: promotion,
       discount_cents: 100,
@@ -106,7 +109,7 @@ describe('the growth.events consumer', () => {
     });
     await publish(event);
     await publish(event);
-    await publish(envelope('order.created', { order_id: randomUUID(), total_cents: 500 }));
+    await publish(envelope('order.created', { order_id: randomUUID(), number: 2, channel: 'app', pickup_at: '2026-12-21T12:00:00.000Z', total_cents: 500 }));
     const count = async () => {
       const [rows] = await db.pool.query<RowDataPacket[]>(
         'SELECT COUNT(*) AS n FROM promotion_redemptions WHERE promotion_id = ?',
