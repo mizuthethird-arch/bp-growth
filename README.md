@@ -4,10 +4,10 @@ The growth service of Bar Praza. It owns the loyalty stamp card: every collected
 
 ## Routes
 
-| Route | Who | What |
-|---|---|---|
-| `GET /api/v1/me/loyalty` | customer | Stamps, stamps required, rewards available, reward label |
-| `PUT /api/v1/loyalty/program` | staff with `growth.manage` | Card size (2 to 50), reward label, on or off |
+| Route                                    | Who                                    | What                                                      |
+| ---------------------------------------- | -------------------------------------- | --------------------------------------------------------- |
+| `GET /api/v1/me/loyalty`                 | customer                               | Stamps, stamps required, rewards available, reward label  |
+| `PUT /api/v1/loyalty/program`            | staff with `growth.manage`             | Card size (2 to 50), reward label, on or off              |
 | `POST /api/v1/loyalty/cards/{id}/redeem` | staff with `payments.comp`, recent PIN | Uses one reward; 409 `already_redeemed` when none is left |
 
 ## Events
