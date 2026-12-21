@@ -4,8 +4,9 @@ import { expectMatchesOpenApi, startMysql, type MysqlHandle, type TestDatabase }
 import type { RowDataPacket } from 'mysql2';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { insertPromotion } from '../src/infrastructure/promotions.repository.js';
 import { createPromotionsService } from '../src/application/promotions.service.js';
-import { CSRF, ORIGIN, startIdentity, testApp, type Identity } from './helpers.js';
+import { CSRF, ORIGIN, startIdentity, testApp, VENUE_ID, type Identity } from './helpers.js';
 
 const ANA = '55555555-5555-4555-8555-555555555551';
 
@@ -193,5 +194,30 @@ describe('onOrderCreated', () => {
     await redeem(null);
     await redeem(randomUUID());
     expect(await redemptions()).toBe(0);
+  });
+});
+
+describe('promotions repository', () => {
+  it('rethrows a database error that is not a duplicate code', async () => {
+    const broken = { query: () => Promise.reject(Object.assign(new Error('db down'), { errno: 1205 })) };
+    const input = { code: 'ABC', kind: 'fixed' as const, value: 1, min_basket_cents: 0, starts_at: null, ends_at: null, max_redemptions: null, per_customer_limit: null };
+    await expect(insertPromotion(broken as never, VENUE_ID, input)).rejects.toThrow('db down');
+  });
+
+  it('keeps the dates and limits of a code and refuses it before it starts or after it is switched off', async () => {
+    const made = await create({
+      code: 'LATER',
+      kind: 'fixed',
+      value: 100,
+      starts_at: '2999-01-01T00:00:00.000Z',
+      ends_at: '2999-02-01T00:00:00.000Z',
+      max_redemptions: 5,
+      per_customer_limit: 2,
+    });
+    expect(made.body).toMatchObject({ starts_at: '2999-01-01T00:00:00.000Z', max_redemptions: 5, per_customer_limit: 2 });
+    expect((await check({ code: 'LATER', subtotal_cents: 1000 })).body.error.code).toBe('promo_invalid');
+    await create({ code: 'OFF', kind: 'fixed', value: 100 });
+    await db.pool.query("UPDATE promotions SET active = 0 WHERE code = 'OFF'");
+    expect((await check({ code: 'OFF', subtotal_cents: 1000 })).body.error.code).toBe('promo_invalid');
   });
 });
