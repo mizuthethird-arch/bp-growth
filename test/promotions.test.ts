@@ -200,7 +200,16 @@ describe('onOrderCreated', () => {
 describe('promotions repository', () => {
   it('rethrows a database error that is not a duplicate code', async () => {
     const broken = { query: () => Promise.reject(Object.assign(new Error('db down'), { errno: 1205 })) };
-    const input = { code: 'ABC', kind: 'fixed' as const, value: 1, min_basket_cents: 0, starts_at: null, ends_at: null, max_redemptions: null, per_customer_limit: null };
+    const input = {
+      code: 'ABC',
+      kind: 'fixed' as const,
+      value: 1,
+      min_basket_cents: 0,
+      starts_at: null,
+      ends_at: null,
+      max_redemptions: null,
+      per_customer_limit: null,
+    };
     await expect(insertPromotion(broken as never, VENUE_ID, input)).rejects.toThrow('db down');
   });
 
@@ -214,7 +223,11 @@ describe('promotions repository', () => {
       max_redemptions: 5,
       per_customer_limit: 2,
     });
-    expect(made.body).toMatchObject({ starts_at: '2999-01-01T00:00:00.000Z', max_redemptions: 5, per_customer_limit: 2 });
+    expect(made.body).toMatchObject({
+      starts_at: '2999-01-01T00:00:00.000Z',
+      max_redemptions: 5,
+      per_customer_limit: 2,
+    });
     expect((await check({ code: 'LATER', subtotal_cents: 1000 })).body.error.code).toBe('promo_invalid');
     await create({ code: 'OFF', kind: 'fixed', value: 100 });
     await db.pool.query("UPDATE promotions SET active = 0 WHERE code = 'OFF'");
