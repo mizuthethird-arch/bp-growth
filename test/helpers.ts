@@ -5,6 +5,7 @@ import { BAR_PRAZA_VENUE_ID } from '@barpraza/testing';
 import type { Express, RequestHandler } from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/app.js';
+import { createFeedbackService } from '../src/application/feedback.service.js';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
 import { createPromotionsService } from '../src/application/promotions.service.js';
 
@@ -55,11 +56,14 @@ export async function startIdentity() {
 
 export type Identity = Awaited<ReturnType<typeof startIdentity>>;
 
+const noLimit: RequestHandler = (_req, _res, next) => next();
+
 /** The app under test, wired like main.ts. */
 export function testApp(
   identity: Identity,
   pool: DbPool,
-  checkLimit: RequestHandler = (_req, _res, next) => next(),
+  checkLimit: RequestHandler = noLimit,
+  feedbackLimit: RequestHandler = noLimit,
 ): Express {
   return buildApp({
     serviceName: 'bp-growth',
@@ -69,6 +73,8 @@ export function testApp(
     loyalty: createLoyaltyService({ pool }),
     promotions: createPromotionsService({ pool }),
     checkLimit,
+    feedback: createFeedbackService({ pool }),
+    feedbackLimit,
     auth: identity.auth,
     csrf: { allowedOrigins: [ORIGIN], cookieName: '__Host-bp_csrf' },
     staffCookie: '__Host-bp_s_at',

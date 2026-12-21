@@ -23,6 +23,19 @@ describe('loadGrowthConfig', () => {
     expect(config.VENUE_ID).toBe('11111111-1111-1111-1111-111111111111');
   });
 
+  it('limits the ratings per address and per token, with defaults', () => {
+    const config = loadGrowthConfig(base);
+    expect(config.FEEDBACK_PER_IP_PER_MINUTE).toBe(10);
+    expect(config.FEEDBACK_PER_TOKEN_PER_MINUTE).toBe(5);
+    const changed = loadGrowthConfig({ ...base, FEEDBACK_PER_IP_PER_MINUTE: '30', FEEDBACK_PER_TOKEN_PER_MINUTE: '3' });
+    expect(changed.FEEDBACK_PER_IP_PER_MINUTE).toBe(30);
+    expect(changed.FEEDBACK_PER_TOKEN_PER_MINUTE).toBe(3);
+  });
+
+  it.each(['FEEDBACK_PER_IP_PER_MINUTE', 'FEEDBACK_PER_TOKEN_PER_MINUTE'])('refuses a %s of 0', (name) => {
+    expect(() => loadGrowthConfig({ ...base, [name]: '0' })).toThrow();
+  });
+
   it('refuses a missing JWKS URL', () => {
     expect(() => loadGrowthConfig({ ...base, JWKS_URL: undefined })).toThrow();
   });
