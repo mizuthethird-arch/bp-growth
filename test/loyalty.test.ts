@@ -255,3 +255,10 @@ describe('POST /loyalty/cards/{id}/redeem', () => {
     expect(freshPin.status).toBe(200);
   });
 });
+
+describe('health', () => {
+  it('is ready when MySQL and RabbitMQ answer', async () => {
+    const response = await request(testApp(identity, db.pool)).get('/readyz');
+    expect(response.status).toBe(200);
+  });
+});
