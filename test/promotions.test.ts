@@ -3,8 +3,11 @@ import { withTransaction } from '@barpraza/service-kit';
 import { expectMatchesOpenApi, startMysql, type MysqlHandle, type TestDatabase } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { insertPromotion } from '../src/infrastructure/promotions.repository.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { insertPromotion, usageOf } from '../src/infrastructure/promotions.repository.js';
+import { requireRecentSignIn } from '../src/http/recent-sign-in.js';
+import type { Db } from '../src/infrastructure/loyalty.repository.js';
+import type { Request, Response } from 'express';
 import { createPromotionsService } from '../src/application/promotions.service.js';
 import { CSRF, ORIGIN, startIdentity, testApp, VENUE_ID, type Identity } from './helpers.js';
 
@@ -232,5 +235,26 @@ describe('promotions repository', () => {
     await create({ code: 'OFF', kind: 'fixed', value: 100 });
     await db.pool.query("UPDATE promotions SET active = 0 WHERE code = 'OFF'");
     expect((await check({ code: 'OFF', subtotal_cents: 1000 })).body.error.code).toBe('promo_invalid');
+  });
+});
+
+describe('usageOf fallbacks', () => {
+  it('returns zero when no row or empty fields come back', async () => {
+    const empty = { query: async () => [[]] } as unknown as Db;
+    expect(await usageOf(empty, 'p', null)).toEqual({ total: 0, by_customer: 0 });
+    const blank = { query: async () => [[{}]] } as unknown as Db;
+    expect(await usageOf(blank, 'p', 'c')).toEqual({ total: 0, by_customer: 0 });
+  });
+});
+
+describe('requireRecentSignIn without an issue time', () => {
+  it('refuses a PIN token that has no iat', () => {
+    const token = `h.${Buffer.from(JSON.stringify({ amr: 'pin' })).toString('base64url')}.s`;
+    const req = { headers: { cookie: `staff=${token}` } } as Request;
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as unknown as Response;
+    const next = vi.fn();
+    requireRecentSignIn('staff')(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
   });
 });
