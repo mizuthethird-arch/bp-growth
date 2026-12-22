@@ -12,6 +12,7 @@ import {
 } from '@barpraza/service-kit';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { createFeedbackService } from './application/feedback.service.js';
 import { createLoyaltyService } from './application/loyalty.service.js';
 import { createPromotionsService } from './application/promotions.service.js';
 import { loadGrowthConfig } from './config.js';
@@ -32,8 +33,19 @@ const auth = createAuth({
 });
 const loyalty = createLoyaltyService({ pool });
 const promotions = createPromotionsService({ pool });
-const checkLimit = rateLimit(createValkeyStore(valkey), [
+const feedback = createFeedbackService({ pool });
+const limits = createValkeyStore(valkey);
+const checkLimit = rateLimit(limits, [
   { name: 'promo-check-ip', limit: config.PROMO_CHECKS_PER_IP_PER_MINUTE, windowMs: 60_000, key: byIp },
+]);
+const feedbackLimit = rateLimit(limits, [
+  { name: 'feedback-ip', limit: config.FEEDBACK_PER_IP_PER_MINUTE, windowMs: 60_000, key: byIp },
+  {
+    name: 'feedback-token',
+    limit: config.FEEDBACK_PER_TOKEN_PER_MINUTE,
+    windowMs: 60_000,
+    key: (req) => req.get('x-tracking-token'),
+  },
 ]);
 const relay = createRelay({ pool, broker, onError: (error) => logger.error({ err: error }, 'outbox relay failed') });
 relay.start();
@@ -42,7 +54,8 @@ const orders = await consumeOrders({
   pool,
   loyalty,
   promotions,
-  onError: (error) => logger.error({ err: error }, 'loyalty event failed'),
+  feedback,
+  onError: (error) => logger.error({ err: error }, 'order event failed'),
 });
 
 const server = buildApp({
@@ -53,6 +66,8 @@ const server = buildApp({
   loyalty,
   promotions,
   checkLimit,
+  feedback,
+  feedbackLimit,
   auth,
   csrf: { allowedOrigins: config.CSRF_ALLOWED_ORIGINS, cookieName: config.CSRF_COOKIE },
   staffCookie: config.STAFF_COOKIE,

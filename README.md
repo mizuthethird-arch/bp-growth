@@ -1,6 +1,6 @@
 # bp-growth
 
-The growth service of Bar Praza. It owns the loyalty stamp card: every collected order of an account holder adds one stamp, and a full card gives one reward that the bar redeems.
+The growth service of Bar Praza. It owns the loyalty stamp card: every collected order of an account holder adds one stamp, and a full card gives one reward that the bar redeems. It also owns promo codes and the rating a customer gives after pickup.
 
 ## Routes
 
@@ -9,11 +9,14 @@ The growth service of Bar Praza. It owns the loyalty stamp card: every collected
 | `GET /api/v1/me/loyalty`                 | customer                               | Stamps, stamps required, rewards available, reward label  |
 | `PUT /api/v1/loyalty/program`            | staff with `growth.manage`             | Card size (2 to 50), reward label, on or off              |
 | `POST /api/v1/loyalty/cards/{id}/redeem` | staff with `payments.comp`, recent PIN | Uses one reward; 409 `already_redeemed` when none is left |
+| `POST /api/v1/orders/{id}/feedback`      | anyone with the order's tracking token | One rating (1 to 5, optional comment) once collected      |
+| `GET /api/v1/feedback`                   | staff with `reports.view`              | Ratings and comments, newest first, in pages              |
 
 ## Events
 
 - Consumes `order.collected` (one stamp per order, guests get none) and `order.cancelled` (takes the stamp back) on `growth.events`.
-- Publishes `loyalty.stamp_added` through the outbox.
+- Keeps the number and tracking token hash of `order.created`, so a rating opens on `order.collected`.
+- Publishes `loyalty.stamp_added` and `feedback.received` (no comment in it) through the outbox.
 
 ## Run the checks
 

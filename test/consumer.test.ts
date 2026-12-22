@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createBroker, type Broker, type Consumer } from '@barpraza/service-kit';
 import { startMysql, startRabbit, type MysqlHandle, type RabbitHandle, type TestDatabase } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createFeedbackService } from '../src/application/feedback.service.js';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
 import { createPromotionsService } from '../src/application/promotions.service.js';
 import { consumeOrders, GROWTH_BINDINGS, GROWTH_QUEUE } from '../src/consumers/loyalty.consumer.js';
@@ -15,6 +16,7 @@ let rabbit: RabbitHandle;
 let db: TestDatabase;
 let broker: Broker;
 let consumer: Consumer;
+let feedback: ReturnType<typeof createFeedbackService>;
 const onError = vi.fn();
 
 beforeAll(async () => {
@@ -22,11 +24,13 @@ beforeAll(async () => {
   rabbit = await startRabbit();
   db = await mysql.createDatabase({ migrationsDir: 'migrations' });
   broker = createBroker(rabbit.url, { declareExchanges: true });
+  feedback = createFeedbackService({ pool: db.pool });
   consumer = await consumeOrders({
     broker,
     pool: db.pool,
     loyalty: createLoyaltyService({ pool: db.pool }),
     promotions: createPromotionsService({ pool: db.pool }),
+    feedback,
     onError,
   });
 });
@@ -128,5 +132,39 @@ describe('the growth.events consumer', () => {
     await vi.waitFor(async () => expect(await count()).toBe(1), { timeout: 10_000 });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await count()).toBe(1);
+  });
+
+  it.each([
+    ['created then collected', ['order.created', 'order.collected']],
+    ['collected then created', ['order.collected', 'order.created']],
+  ])('opens the rating of a guest order that is %s, even when each message comes twice', async (_name, types) => {
+    const order = randomUUID();
+    const token = 'a'.repeat(32);
+    const data: Record<string, Record<string, unknown>> = {
+      'order.created': {
+        order_id: order,
+        number: 44,
+        channel: 'app',
+        pickup_at: '2026-12-21T12:00:00.000Z',
+        total_cents: 500,
+        tracking_token_hash: createHash('sha256').update(token).digest('hex'),
+      },
+      'order.collected': { order_id: order, customer_id: null, total_cents: 500 },
+    };
+    for (const type of types) {
+      const event = envelope(type, data[type] ?? {});
+      await publish(event);
+      await publish(event);
+    }
+    await vi.waitFor(
+      async () => {
+        await feedback.rate(order, token, { rating: 5, comment: null });
+        expect((await feedback.list(VENUE_ID, { cursor: null, limit: 100 })).items).toContainEqual(
+          expect.objectContaining({ order_id: order, order_number: 44, rating: 5 }),
+        );
+      },
+      { timeout: 10_000 },
+    );
+    expect(onError).not.toHaveBeenCalled();
   });
 });
