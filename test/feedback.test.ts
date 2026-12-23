@@ -5,7 +5,7 @@ import type { RowDataPacket } from 'mysql2';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createFeedbackService } from '../src/application/feedback.service.js';
-import { startIdentity, testApp, VENUE_ID, type Identity } from './helpers.js';
+import { noReviews, startIdentity, testApp, VENUE_ID, type Identity } from './helpers.js';
 
 const OTHER_VENUE = '99999999-9999-4999-8999-999999999999';
 
@@ -18,7 +18,7 @@ beforeAll(async () => {
   mysql = await startMysql();
   db = await mysql.createDatabase({ migrationsDir: 'migrations' });
   identity = await startIdentity();
-  feedback = createFeedbackService({ pool: db.pool });
+  feedback = createFeedbackService({ pool: db.pool, reviewRequests: noReviews });
 });
 afterAll(async () => {
   await identity.close();
@@ -45,7 +45,12 @@ const newOrder = (number = 44, venue = VENUE_ID): TestOrder => ({
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const created = (order: TestOrder, hash: string | null = sha256(order.token)) =>
   withTransaction(db.pool, (tx) =>
-    feedback.onOrderCreated(tx, order.venue, { order_id: order.id, number: order.number, tracking_token_hash: hash }),
+    feedback.onOrderCreated(tx, order.venue, {
+      order_id: order.id,
+      number: order.number,
+      tracking_token_hash: hash,
+      customer_id: null,
+    }),
   );
 const collected = (order: TestOrder) =>
   withTransaction(db.pool, (tx) => feedback.onOrderCollected(tx, order.venue, { order_id: order.id }));
