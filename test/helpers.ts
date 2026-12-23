@@ -7,6 +7,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/app.js';
 import { createFeedbackService } from '../src/application/feedback.service.js';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
+import type { ReviewRequestsService } from '../src/application/review-requests.service.js';
 import { createPromotionsService } from '../src/application/promotions.service.js';
 
 export const VENUE_ID = BAR_PRAZA_VENUE_ID;
@@ -56,6 +57,13 @@ export async function startIdentity() {
 
 export type Identity = Awaited<ReturnType<typeof startIdentity>>;
 
+/** Asks nobody. For the tests of the other features. */
+export const noReviews: ReviewRequestsService = {
+  onRated: () => Promise.resolve(),
+  sendNow: () => Promise.resolve('feature_disabled'),
+  sendDue: () => Promise.resolve(),
+};
+
 const noLimit: RequestHandler = (_req, _res, next) => next();
 
 /** The app under test, wired like main.ts. */
@@ -64,6 +72,7 @@ export function testApp(
   pool: DbPool,
   checkLimit: RequestHandler = noLimit,
   feedbackLimit: RequestHandler = noLimit,
+  reviewRequests: ReviewRequestsService = noReviews,
 ): Express {
   return buildApp({
     serviceName: 'bp-growth',
@@ -73,8 +82,9 @@ export function testApp(
     loyalty: createLoyaltyService({ pool }),
     promotions: createPromotionsService({ pool }),
     checkLimit,
-    feedback: createFeedbackService({ pool }),
+    feedback: createFeedbackService({ pool, reviewRequests }),
     feedbackLimit,
+    reviewRequests,
     auth: identity.auth,
     csrf: { allowedOrigins: [ORIGIN], cookieName: '__Host-bp_csrf' },
     staffCookie: '__Host-bp_s_at',

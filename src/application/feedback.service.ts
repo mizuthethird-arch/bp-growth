@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createOutbox, withTransaction, type DbPool } from '@barpraza/service-kit';
 import type { PoolConnection } from 'mysql2/promise';
+import type { ReviewRequestsService } from './review-requests.service.js';
 import {
   findOrderByToken,
   insertFeedback,
@@ -8,10 +9,11 @@ import {
   markCollected,
   saveOrder,
   type Feedback,
+  type ListedFeedback,
 } from '../infrastructure/feedback.repository.js';
 
 export interface FeedbackPage {
-  items: Feedback[];
+  items: ListedFeedback[];
   next_cursor: string | null;
 }
 
@@ -19,7 +21,7 @@ export interface FeedbackService {
   onOrderCreated(
     tx: PoolConnection,
     venueId: string,
-    data: { order_id: string; number: number; tracking_token_hash: string | null },
+    data: { order_id: string; number: number; tracking_token_hash: string | null; customer_id: string | null },
   ): Promise<void>;
   onOrderCollected(tx: PoolConnection, venueId: string, data: { order_id: string }): Promise<void>;
   /** Stores the one rating of a collected order, proved with its tracking token. */
@@ -33,7 +35,10 @@ export interface FeedbackService {
 }
 
 /** Ratings customers give after pickup. */
-export function createFeedbackService(deps: { pool: DbPool }): FeedbackService {
+export function createFeedbackService(deps: {
+  pool: DbPool;
+  reviewRequests: Pick<ReviewRequestsService, 'onRated'>;
+}): FeedbackService {
   const { pool } = deps;
 
   return {
@@ -59,6 +64,12 @@ export function createFeedbackService(deps: { pool: DbPool }): FeedbackService {
           feedback_id: feedback.id,
           order_id: orderId,
           number: feedback.order_number,
+          rating: feedback.rating,
+        });
+        await deps.reviewRequests.onRated(tx, {
+          feedback_id: feedback.id,
+          order_id: orderId,
+          customer_id: order.customer_id,
           rating: feedback.rating,
         });
         return feedback;

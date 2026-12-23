@@ -7,7 +7,7 @@ import { createFeedbackService } from '../src/application/feedback.service.js';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
 import { createPromotionsService } from '../src/application/promotions.service.js';
 import { consumeOrders, GROWTH_BINDINGS, GROWTH_QUEUE } from '../src/consumers/loyalty.consumer.js';
-import { VENUE_ID } from './helpers.js';
+import { noReviews, VENUE_ID } from './helpers.js';
 
 const ANA = '55555555-5555-4555-8555-555555555551';
 
@@ -24,7 +24,7 @@ beforeAll(async () => {
   rabbit = await startRabbit();
   db = await mysql.createDatabase({ migrationsDir: 'migrations' });
   broker = createBroker(rabbit.url, { declareExchanges: true });
-  feedback = createFeedbackService({ pool: db.pool });
+  feedback = createFeedbackService({ pool: db.pool, reviewRequests: noReviews });
   consumer = await consumeOrders({
     broker,
     pool: db.pool,

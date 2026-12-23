@@ -34,6 +34,7 @@ export function consumeOrders(deps: {
           order_id: data.order_id,
           number: data.number,
           tracking_token_hash: data.tracking_token_hash ?? null,
+          customer_id: data.customer_id ?? null,
         });
         return deps.promotions.onOrderCreated(tx, {
           order_id: data.order_id,

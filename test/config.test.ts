@@ -11,6 +11,10 @@ const base = {
   VALKEY_URL: 'redis://valkey:6379',
   JWKS_URL: 'http://identity:3000/.well-known/jwks.json',
   JWT_ISSUER: 'https://identity.barpraza.test',
+  IDENTITY_URL: 'http://identity:3000',
+  OPS_URL: 'http://ops:3000',
+  NOTIFY_URL: 'http://notify:3000',
+  SERVICE_CLIENT_SECRET: 'secret',
   CSRF_ALLOWED_ORIGINS: 'https://bp.localhost, https://public.bp.localhost',
 };
 
