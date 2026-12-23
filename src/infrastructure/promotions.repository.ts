@@ -28,6 +28,31 @@ const DUPLICATE_ENTRY = 1062;
 
 const toDate = (value: unknown): Date | null => (value === null ? null : new Date(String(value)));
 
+const toLimit = (value: unknown): number | null => (value === null ? null : Number(value));
+const toKind = (value: unknown): 'percent' | 'fixed' => (value === 'fixed' ? 'fixed' : 'percent');
+
+/** The newest 200 codes of the venue, with how many times each was used. */
+export async function listPromotions(db: Db, venueId: string): Promise<Promotion[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT p.id, p.code, p.kind, p.value, p.min_basket_cents, p.starts_at, p.ends_at, p.max_redemptions,
+            p.per_customer_limit, (SELECT COUNT(*) FROM promotion_redemptions r WHERE r.promotion_id = p.id) AS redemptions
+     FROM promotions p WHERE p.venue_id = ? ORDER BY p.created_at DESC, p.code LIMIT 200`,
+    [venueId],
+  );
+  return rows.map((row) => ({
+    id: String(row['id']),
+    code: String(row['code']),
+    kind: toKind(row['kind']),
+    value: Number(row['value']),
+    min_basket_cents: Number(row['min_basket_cents']),
+    starts_at: toDate(row['starts_at'])?.toISOString() ?? null,
+    ends_at: toDate(row['ends_at'])?.toISOString() ?? null,
+    max_redemptions: toLimit(row['max_redemptions']),
+    per_customer_limit: toLimit(row['per_customer_limit']),
+    redemptions: Number(row['redemptions']),
+  }));
+}
+
 /** Saves a promo code of the venue; null when the code already exists. */
 export async function insertPromotion(db: Db, venueId: string, input: PromotionInput): Promise<Promotion | null> {
   const id = randomUUID();
@@ -63,17 +88,16 @@ export async function findPromotion(db: Db, venueId: string, code: string): Prom
   );
   const row = rows[0];
   if (row === undefined) return null;
-  const limit = (value: unknown): number | null => (value === null ? null : Number(value));
   return {
     id: String(row['id']),
     code: String(row['code']),
-    kind: row['kind'] === 'fixed' ? 'fixed' : 'percent',
+    kind: toKind(row['kind']),
     value: Number(row['value']),
     min_basket_cents: Number(row['min_basket_cents']),
     starts_at: toDate(row['starts_at']),
     ends_at: toDate(row['ends_at']),
-    max_redemptions: limit(row['max_redemptions']),
-    per_customer_limit: limit(row['per_customer_limit']),
+    max_redemptions: toLimit(row['max_redemptions']),
+    per_customer_limit: toLimit(row['per_customer_limit']),
     active: row['active'] === 1,
   };
 }

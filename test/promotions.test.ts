@@ -61,6 +61,53 @@ const redemptions = async (): Promise<number> => {
   return Number(rows[0]?.['n']);
 };
 
+describe('GET /promotions', () => {
+  const list = async (permissions = ['growth.manage']) =>
+    request(testApp(identity, db.pool))
+      .get('/api/v1/promotions')
+      .set('Cookie', `__Host-bp_s_at=${await identity.signStaff(permissions)}`);
+
+  it('lists the codes of the venue, newest first, with their uses', async () => {
+    const first = await create({ code: 'FIRST', kind: 'percent', value: 10 });
+    await create({
+      code: 'SECOND',
+      kind: 'fixed',
+      value: 300,
+      min_basket_cents: 1500,
+      starts_at: '2026-12-01T00:00:00.000Z',
+      ends_at: '2027-01-01T00:00:00.000Z',
+      max_redemptions: 50,
+      per_customer_limit: 1,
+    });
+    await db.pool.query("UPDATE promotions SET created_at = '2026-01-01' WHERE code = 'FIRST'");
+    await redeem(String(first.body.id));
+    await redeem(String(first.body.id));
+    const res = await list();
+    expect(res.status).toBe(200);
+    expectMatchesOpenApi(res, 'growth', 'getPromotions');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body.items).toMatchObject([
+      {
+        code: 'SECOND',
+        kind: 'fixed',
+        starts_at: '2026-12-01T00:00:00.000Z',
+        ends_at: '2027-01-01T00:00:00.000Z',
+        max_redemptions: 50,
+        per_customer_limit: 1,
+        redemptions: 0,
+      },
+      { code: 'FIRST', kind: 'percent', starts_at: null, max_redemptions: null, redemptions: 2 },
+    ]);
+  });
+
+  it('keeps the codes of another venue out, and needs growth.manage', async () => {
+    await create({ code: 'OTHER', kind: 'percent', value: 10 });
+    await db.pool.query('UPDATE promotions SET venue_id = UUID()');
+    expect((await list()).body).toEqual({ items: [] });
+    expect((await list(['orders.view'])).status).toBe(403);
+  });
+});
+
 describe('POST /promotions', () => {
   it('creates a code in upper case and matches the contract', async () => {
     const res = await create({ code: 'verano10', kind: 'percent', value: 10 });

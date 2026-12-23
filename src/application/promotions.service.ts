@@ -5,6 +5,7 @@ import {
   addRedemption,
   findPromotion,
   insertPromotion,
+  listPromotions,
   usageOf,
   type Promotion,
   type PromotionInput,
@@ -18,6 +19,8 @@ export interface PromoDiscount {
 }
 
 export interface PromotionsService {
+  /** The codes of the venue with their uses, newest first. */
+  list(venueId: string): Promise<Promotion[]>;
   create(venueId: string, input: PromotionInput): Promise<Promotion | 'code_taken'>;
   /** Prices a code for a basket; customerId turns on the per-customer limit. */
   evaluate(
@@ -36,6 +39,8 @@ export function createPromotionsService(deps: { pool: DbPool; now?: () => Date }
   const now = deps.now ?? ((): Date => new Date());
 
   return {
+    list: (venueId) => listPromotions(deps.pool, venueId),
+
     async create(venueId, input) {
       return (await insertPromotion(deps.pool, venueId, { ...input, code: input.code.toUpperCase() })) ?? 'code_taken';
     },

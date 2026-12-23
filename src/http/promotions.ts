@@ -49,9 +49,14 @@ function answer(res: Response, result: Awaited<ReturnType<PromotionsService['eva
   else res.json(result);
 }
 
-/** Registers creating promo codes (growth.manage), the public code check and the internal evaluate for ordering. Answers are never cached. */
+/** Registers listing and creating promo codes (growth.manage), the public code check and the internal evaluate for ordering. Answers are never cached. */
 export function registerPromotionRoutes(app: Express, deps: PromotionRouteDeps): void {
   const csrf = requireCsrf(deps.csrf);
+
+  app.get('/api/v1/promotions', noStore, deps.auth.requireStaff('growth.manage'), async (_req, res) => {
+    const staff = res.locals.staff as StaffIdentity;
+    res.json({ items: await deps.promotions.list(staff.venueId) });
+  });
 
   app.post('/api/v1/promotions', noStore, deps.auth.requireStaff('growth.manage'), csrf, async (req, res) => {
     const input = promotionInput.safeParse(req.body);
