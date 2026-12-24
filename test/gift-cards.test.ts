@@ -420,7 +420,7 @@ it('limits buying and trying codes apart', async () => {
   expect(await status({ buy: pass, code: refuse }, '')).toBe(400);
 });
 
-it('forgets the unpaid cards after 30 days and the address of the expired ones', async () => {
+it('deletes the unpaid cards after 30 days and leaves the expired ones as they are', async () => {
   await buy();
   const { id } = (await issue({ recipient_email: 'ana@example.com', message: 'Hola' })).body as { id: string };
   const rows = async () =>
@@ -433,5 +433,5 @@ it('forgets the unpaid cards after 30 days and the address of the expired ones',
   expect(await rows()).toEqual([{ id, recipient_email: 'ana@example.com', message: 'Hola' }]);
   now = new Date('2028-12-24T12:00:00.001Z');
   await services().giftCards.forgetOld();
-  expect(await rows()).toEqual([{ id, recipient_email: null, message: '' }]);
+  expect(await rows()).toEqual([{ id, recipient_email: 'ana@example.com', message: 'Hola' }]);
 });

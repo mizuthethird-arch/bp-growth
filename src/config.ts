@@ -24,6 +24,8 @@ export function loadGrowthConfig(source: EnvSource = process.env) {
       STAFF_COOKIE: z.string().min(1).default('__Host-bp_s_at'),
       CUSTOMER_COOKIE: z.string().min(1).default('__Host-bp_c_at'),
       CSRF_COOKIE: z.string().min(1).default('__Host-bp_csrf'),
+      RETENTION: z.enum(['on', 'off']).default('off'),
+      GIFT_MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
       CSRF_ALLOWED_ORIGINS: z
         .string()
         .min(1)
