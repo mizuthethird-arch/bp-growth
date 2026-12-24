@@ -47,11 +47,11 @@ afterAll(async () => {
   await mysql.stop();
 });
 
-const envelope = (type: string, data: Record<string, unknown>) => ({
+const envelope = (type: string, data: Record<string, unknown>, producer = 'ordering') => ({
   id: randomUUID(),
   type,
   occurred_at: new Date().toISOString(),
-  producer: 'ordering',
+  producer,
   venue_id: VENUE_ID,
   data,
 });
@@ -106,10 +106,14 @@ describe('the growth.events consumer', () => {
       method: 'gift_card',
       amount_cents: 900,
     };
-    const paid = envelope('gift_card.paid', { gift_card_id: card, payment_id: randomUUID(), amount_cents: 3000 });
+    const paid = envelope(
+      'gift_card.paid',
+      { gift_card_id: card, payment_id: randomUUID(), amount_cents: 3000 },
+      'payments',
+    );
     await publish(paid);
     await publish(paid);
-    await publish(envelope('payment.refunded', refund));
+    await publish(envelope('payment.refunded', refund, 'payments'));
     await vi.waitFor(() => expect(onRefunded).toHaveBeenCalledExactlyOnceWith(expect.anything(), refund), {
       timeout: 10_000,
     });

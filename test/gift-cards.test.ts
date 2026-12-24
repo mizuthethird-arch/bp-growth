@@ -344,6 +344,7 @@ describe('the refund of an order paid with a gift card', () => {
   it('goes back to the card once', async () => {
     const card = (await issue()).body as { id: string; code: string };
     const { payment_id } = (await redeem(card.code)).body as { payment_id: string };
+    now = new Date(START.getTime() + DAY_MS);
     const refundId = randomUUID();
     await refund(payment_id, 1500, refundId);
     await refund(payment_id, 1500, refundId);
