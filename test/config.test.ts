@@ -50,4 +50,23 @@ describe('loadGrowthConfig', () => {
   it('refuses a missing JWKS URL', () => {
     expect(() => loadGrowthConfig({ ...base, JWKS_URL: undefined })).toThrow();
   });
+
+  it('keeps the retention job off unless it is on', () => {
+    expect(loadGrowthConfig(base).RETENTION).toBe('off');
+    expect(loadGrowthConfig({ ...base, RETENTION: 'on' }).RETENTION).toBe('on');
+    expect(loadGrowthConfig({ ...base, RETENTION: 'off' }).RETENTION).toBe('off');
+  });
+
+  it.each(['true', 'ON', ''])('refuses a RETENTION of "%s"', (value) => {
+    expect(() => loadGrowthConfig({ ...base, RETENTION: value })).toThrow();
+  });
+
+  it('keeps the gift card messages 30 days by default', () => {
+    expect(loadGrowthConfig(base).GIFT_MESSAGE_RETENTION_DAYS).toBe(30);
+    expect(loadGrowthConfig({ ...base, GIFT_MESSAGE_RETENTION_DAYS: '1' }).GIFT_MESSAGE_RETENTION_DAYS).toBe(1);
+  });
+
+  it.each(['0', '-1', '1.5', 'thirty'])('refuses a GIFT_MESSAGE_RETENTION_DAYS of %s', (value) => {
+    expect(() => loadGrowthConfig({ ...base, GIFT_MESSAGE_RETENTION_DAYS: value })).toThrow();
+  });
 });

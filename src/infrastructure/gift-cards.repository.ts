@@ -142,13 +142,9 @@ export const saveMail = (db: Db, id: string, newFailures: number, nextAt: Date |
     id,
   ]);
 
-/** Deletes the cards nobody paid, and the address and message of the expired ones. */
-export async function forget(db: Db, unpaidSince: Date, now: Date): Promise<void> {
+/** Deletes the cards nobody paid. */
+export async function deleteUnpaidCards(db: Db, unpaidSince: Date): Promise<void> {
   await db.query('DELETE FROM gift_cards WHERE paid_at IS NULL AND created_at < ?', [unpaidSince]);
-  await db.query(
-    "UPDATE gift_cards SET recipient_email = NULL, message = '' WHERE expires_at < ? AND recipient_email IS NOT NULL",
-    [now],
-  );
 }
 
 export interface Total {

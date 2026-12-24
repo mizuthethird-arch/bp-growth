@@ -6,9 +6,9 @@ import {
   activateCard,
   claimDueMails,
   deleteUnpaidCard,
+  deleteUnpaidCards,
   findCard,
   findCardByCode,
-  forget,
   listMovements,
   lockCard,
   readBoard,
@@ -183,7 +183,7 @@ export function createGiftCardsService(deps: GiftCardsDeps) {
       for (const card of due) await mail(card);
     },
 
-    forgetOld: () => forget(pool, inMs(-UNPAID_DAYS * 24 * 60 * MINUTE_MS), now()),
+    forgetOld: () => deleteUnpaidCards(pool, inMs(-UNPAID_DAYS * 24 * 60 * MINUTE_MS)),
   };
 }
 

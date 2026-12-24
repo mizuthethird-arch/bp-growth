@@ -17,9 +17,11 @@ import { createGiftCardsService } from './application/gift-cards.service.js';
 import { createGiftRedemptionsService } from './application/gift-redemptions.service.js';
 import { createLoyaltyService } from './application/loyalty.service.js';
 import { createPromotionsService } from './application/promotions.service.js';
+import { forgetGiftMessages } from './application/retention.js';
 import { createReviewRequestsService } from './application/review-requests.service.js';
 import { loadGrowthConfig } from './config.js';
 import { consumeOrders } from './consumers/loyalty.consumer.js';
+import { startDailyJob } from './infrastructure/daily-job.js';
 import { createFlags } from './infrastructure/flags.js';
 import { createGiftCardMailer, createNotifyClient } from './infrastructure/notify-client.js';
 import { createPaymentsClient } from './infrastructure/payments-client.js';
@@ -123,9 +125,22 @@ const worker = startWorker(
   WORK_EVERY_MS,
   (error) => logger.error({ err: error }, 'background work failed'),
 );
+const retention = startDailyJob({
+  name: 'retention',
+  isOn: config.RETENTION === 'on',
+  logger,
+  run: () => forgetGiftMessages(pool, config.GIFT_MESSAGE_RETENTION_DAYS),
+});
 listenForShutdown({
   server,
   pool,
   logger,
-  consumers: [worker, relay, orders, { stop: () => broker.close() }, { stop: async () => valkey.disconnect() }],
+  consumers: [
+    retention,
+    worker,
+    relay,
+    orders,
+    { stop: () => broker.close() },
+    { stop: async () => valkey.disconnect() },
+  ],
 });
