@@ -1,6 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createBroker, type Broker, type Consumer } from '@barpraza/service-kit';
-import { startMysql, startRabbit, type MysqlHandle, type RabbitHandle, type TestDatabase } from '@barpraza/testing';
+import {
+  expectEventMatches,
+  startMysql,
+  startRabbit,
+  type MysqlHandle,
+  type RabbitHandle,
+  type TestDatabase,
+} from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFeedbackService } from '../src/application/feedback.service.js';
@@ -57,6 +64,7 @@ const envelope = (type: string, data: Record<string, unknown>, producer = 'order
 });
 
 async function publish(event: { id: string; type: string }): Promise<void> {
+  expectEventMatches(event, event.type);
   const channel = await broker.confirmChannel();
   channel.publish('bp.events', event.type, Buffer.from(JSON.stringify(event)), {
     persistent: true,
