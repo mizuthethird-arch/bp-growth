@@ -1,10 +1,11 @@
 import type { EventEnvelope } from '@barpraza/contracts';
-import { consume, type Broker, type Consumer, type DbPool } from '@barpraza/service-kit';
+import { consume, createOutbox, type Broker, type Consumer, type DbPool } from '@barpraza/service-kit';
 import type { FeedbackService } from '../application/feedback.service.js';
 import type { GiftCardsService } from '../application/gift-cards.service.js';
 import type { GiftRedemptionsService } from '../application/gift-redemptions.service.js';
 import type { LoyaltyService } from '../application/loyalty.service.js';
 import type { PromotionsService } from '../application/promotions.service.js';
+import { eraseCustomerData } from '../infrastructure/customer-data.repository.js';
 
 export const GROWTH_QUEUE = 'growth.events';
 export const GROWTH_BINDINGS = [
@@ -13,9 +14,10 @@ export const GROWTH_BINDINGS = [
   'order.created',
   'gift_card.paid',
   'payment.refunded',
+  'customer.erasure_requested',
 ];
 
-/** Adds a stamp for each collected order, takes it back when the order is cancelled and counts the promo code of a created order, once per event. A collected order can also be rated. A paid gift card starts to work and gets back what is refunded to it. */
+/** Adds a stamp for each collected order, takes it back when the order is cancelled and counts the promo code of a created order, once per event. A collected order can also be rated. A paid gift card starts to work and gets back what is refunded to it. A customer who asks for it is forgotten. */
 export function consumeOrders(deps: {
   broker: Broker;
   pool: DbPool;
@@ -37,6 +39,15 @@ export function consumeOrders(deps: {
       }
       if (event.type === 'payment.refunded') {
         return deps.redemptions.onRefunded(tx, (event as EventEnvelope<'payment.refunded'>).data);
+      }
+      if (event.type === 'customer.erasure_requested') {
+        const { customer_id, request_id, order_ids } = (event as EventEnvelope<'customer.erasure_requested'>).data;
+        await eraseCustomerData(tx, customer_id, order_ids);
+        await createOutbox({ producer: 'growth', venueId: event.venue_id }).enqueue(tx, 'erasure.done', {
+          request_id,
+          service: 'growth',
+        });
+        return;
       }
       const data = event.data as {
         order_id: string;

@@ -89,6 +89,7 @@ describe('the growth.events consumer', () => {
       'order.created',
       'gift_card.paid',
       'payment.refunded',
+      'customer.erasure_requested',
     ]);
   });
 
@@ -126,6 +127,28 @@ describe('the growth.events consumer', () => {
       timeout: 10_000,
     });
     expect(onPaid).toHaveBeenCalledExactlyOnceWith(expect.anything(), card);
+  });
+
+  it('forgets a customer who asks for it and answers erasure.done', async () => {
+    const customer_id = randomUUID();
+    const request_id = randomUUID();
+    await publish(envelope('order.collected', { order_id: randomUUID(), customer_id, total_cents: 500 }));
+    const cards = async () => {
+      const [rows] = await db.pool.query<RowDataPacket[]>('SELECT 1 FROM loyalty_cards WHERE customer_id = ?', [
+        customer_id,
+      ]);
+      return rows.length;
+    };
+    await vi.waitFor(async () => expect(await cards()).toBe(1), { timeout: 10_000 });
+    const due_at = new Date().toISOString();
+    await publish(
+      envelope('customer.erasure_requested', { customer_id, request_id, due_at, order_ids: [] }, 'customers'),
+    );
+    await vi.waitFor(async () => expect(await cards()).toBe(0), { timeout: 10_000 });
+    const [replies] = await db.pool.query<RowDataPacket[]>("SELECT payload FROM outbox WHERE type = 'erasure.done'");
+    expect(replies.map((row) => (row['payload'] as { data: object }).data)).toEqual([
+      { request_id, service: 'growth' },
+    ]);
   });
 
   it('gives no stamp to a guest order', async () => {

@@ -1,6 +1,7 @@
 import { createService, pingBroker, pingDb, type Broker, type DbPool } from '@barpraza/service-kit';
 import type { Express } from 'express';
 import type { Logger } from 'pino';
+import { registerCustomerDataRoutes } from './http/customer-data.js';
 import { registerFeedbackRoutes, type FeedbackRouteDeps } from './http/feedback.js';
 import { registerGiftCardRoutes, type GiftCardRouteDeps } from './http/gift-cards.js';
 import { registerLoyaltyRoutes, type LoyaltyRouteDeps } from './http/loyalty.js';
@@ -21,7 +22,7 @@ export interface AppDeps
   broker: Broker;
 }
 
-/** Builds bp-growth: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) the loyalty stamp card routes, the promo code routes, the rating routes, the review requests and the gift cards. */
+/** Builds bp-growth: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) the loyalty stamp card routes, the promo code routes, the rating routes, the review requests, the gift cards and the data of a customer for the export. */
 export function buildApp(deps: AppDeps): Express {
   return createService({
     serviceName: deps.serviceName,
@@ -34,6 +35,7 @@ export function buildApp(deps: AppDeps): Express {
       registerFeedbackRoutes(app, deps);
       registerReviewRequestRoutes(app, deps);
       registerGiftCardRoutes(app, deps);
+      registerCustomerDataRoutes(app, deps);
     },
   });
 }
