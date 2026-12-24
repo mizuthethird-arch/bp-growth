@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createNotifyClient } from '../../src/infrastructure/notify-client.js';
+import { createGiftCardMailer, createNotifyClient } from '../../src/infrastructure/notify-client.js';
 
 let server: Server;
 let url: string;
@@ -36,4 +36,34 @@ it('asks bp-notify and reads its answer', async () => {
   status = 503;
   expect(await ask(url)).toBe('failed');
   expect(await ask('http://127.0.0.1:1')).toBe('failed');
+});
+
+it('mails a gift card and tells if bp-notify took it', async () => {
+  const send = (notifyUrl: string) =>
+    createGiftCardMailer({ notifyUrl, getServiceToken: (scope) => Promise.resolve(scope) })({
+      to: 'ana@example.com',
+      locale: 'gl',
+      code: 'BPRZ-AAAA-BBBB-CCCC-DDDD',
+      amount_cents: 5050,
+      message: 'Felicidades',
+      expires_at: new Date('2028-12-24T23:30:00Z'),
+    });
+  status = 200;
+  expect(await send(url)).toBe(true);
+  expect(seen).toMatch(/^POST \/internal\/notifications Bearer notifications.send /);
+  expect(JSON.parse(seen.slice(seen.indexOf('{')))).toEqual({
+    template: 'gift_card',
+    channel: 'email',
+    to: 'ana@example.com',
+    locale: 'gl',
+    variables: {
+      code: 'BPRZ-AAAA-BBBB-CCCC-DDDD',
+      message: 'Felicidades',
+      amount: '50,50\u00a0€',
+      expires_on: '25/12/28',
+    },
+  });
+  status = 502;
+  expect(await send(url)).toBe(false);
+  expect(await send('http://127.0.0.1:1')).toBe(false);
 });

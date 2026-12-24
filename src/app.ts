@@ -2,6 +2,7 @@ import { createService, pingBroker, pingDb, type Broker, type DbPool } from '@ba
 import type { Express } from 'express';
 import type { Logger } from 'pino';
 import { registerFeedbackRoutes, type FeedbackRouteDeps } from './http/feedback.js';
+import { registerGiftCardRoutes, type GiftCardRouteDeps } from './http/gift-cards.js';
 import { registerLoyaltyRoutes, type LoyaltyRouteDeps } from './http/loyalty.js';
 import { registerReviewRequestRoutes, type ReviewRequestRouteDeps } from './http/review-requests.js';
 import { registerPromotionRoutes, type PromotionRouteDeps } from './http/promotions.js';
@@ -9,6 +10,7 @@ import { registerPromotionRoutes, type PromotionRouteDeps } from './http/promoti
 export interface AppDeps
   extends
     LoyaltyRouteDeps,
+    Omit<GiftCardRouteDeps, 'auth' | 'csrf'>,
     Omit<ReviewRequestRouteDeps, 'auth' | 'csrf'>,
     Omit<PromotionRouteDeps, 'auth' | 'csrf' | 'venueId'>,
     Omit<FeedbackRouteDeps, 'auth'> {
@@ -19,7 +21,7 @@ export interface AppDeps
   broker: Broker;
 }
 
-/** Builds bp-growth: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) the loyalty stamp card routes, the promo code routes, the rating routes and the review requests. */
+/** Builds bp-growth: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) the loyalty stamp card routes, the promo code routes, the rating routes, the review requests and the gift cards. */
 export function buildApp(deps: AppDeps): Express {
   return createService({
     serviceName: deps.serviceName,
@@ -31,6 +33,7 @@ export function buildApp(deps: AppDeps): Express {
       registerPromotionRoutes(app, deps);
       registerFeedbackRoutes(app, deps);
       registerReviewRequestRoutes(app, deps);
+      registerGiftCardRoutes(app, deps);
     },
   });
 }

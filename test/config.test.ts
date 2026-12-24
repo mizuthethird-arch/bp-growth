@@ -15,6 +15,7 @@ const base = {
   OPS_URL: 'http://ops:3000',
   NOTIFY_URL: 'http://notify:3000',
   SERVICE_CLIENT_SECRET: 'secret',
+  GIFT_CARD_CODE_SECRET: 'a-secret-of-thirty-two-characters',
   CSRF_ALLOWED_ORIGINS: 'https://bp.localhost, https://public.bp.localhost',
 };
 
@@ -38,6 +39,12 @@ describe('loadGrowthConfig', () => {
 
   it.each(['FEEDBACK_PER_IP_PER_MINUTE', 'FEEDBACK_PER_TOKEN_PER_MINUTE'])('refuses a %s of 0', (name) => {
     expect(() => loadGrowthConfig({ ...base, [name]: '0' })).toThrow();
+  });
+
+  it('needs a long secret for the gift card codes', () => {
+    expect(loadGrowthConfig(base).PAYMENTS_URL).toBe('http://payments:3000');
+    expect(() => loadGrowthConfig({ ...base, GIFT_CARD_CODE_SECRET: 'short' })).toThrow();
+    expect(() => loadGrowthConfig({ ...base, GIFT_CARD_CODE_SECRET: undefined })).toThrow();
   });
 
   it('refuses a missing JWKS URL', () => {

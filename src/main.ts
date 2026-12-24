@@ -13,16 +13,19 @@ import {
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
 import { createFeedbackService } from './application/feedback.service.js';
+import { createGiftCardsService } from './application/gift-cards.service.js';
+import { createGiftRedemptionsService } from './application/gift-redemptions.service.js';
 import { createLoyaltyService } from './application/loyalty.service.js';
 import { createPromotionsService } from './application/promotions.service.js';
 import { createReviewRequestsService } from './application/review-requests.service.js';
 import { loadGrowthConfig } from './config.js';
 import { consumeOrders } from './consumers/loyalty.consumer.js';
 import { createFlags } from './infrastructure/flags.js';
-import { createNotifyClient } from './infrastructure/notify-client.js';
+import { createGiftCardMailer, createNotifyClient } from './infrastructure/notify-client.js';
+import { createPaymentsClient } from './infrastructure/payments-client.js';
 import { startWorker } from './infrastructure/worker.js';
 
-const REVIEWS_EVERY_MS = 30_000;
+const WORK_EVERY_MS = 15_000;
 
 const config = loadGrowthConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -50,6 +53,16 @@ const reviewRequests = createReviewRequestsService({
   reviewUrl: config.GOOGLE_REVIEW_URL,
 });
 const feedback = createFeedbackService({ pool, reviewRequests });
+const venueId = config.VENUE_ID;
+const payments = createPaymentsClient({ paymentsUrl: config.PAYMENTS_URL, venueId, getServiceToken });
+const giftCards = createGiftCardsService({
+  pool,
+  venueId,
+  codeSecret: config.GIFT_CARD_CODE_SECRET,
+  payments,
+  sendMail: createGiftCardMailer({ notifyUrl: config.NOTIFY_URL, getServiceToken }),
+});
+const redemptions = createGiftRedemptionsService({ pool, venueId, payments });
 const limits = createValkeyStore(valkey);
 const checkLimit = rateLimit(limits, [
   { name: 'promo-check-ip', limit: config.PROMO_CHECKS_PER_IP_PER_MINUTE, windowMs: 60_000, key: byIp },
@@ -63,6 +76,14 @@ const feedbackLimit = rateLimit(limits, [
     key: (req) => req.get('x-tracking-token'),
   },
 ]);
+const giftCardLimits = {
+  buy: rateLimit(limits, [
+    { name: 'gift-card-buy-ip', limit: config.GIFT_CARD_ORDERS_PER_IP_PER_MINUTE, windowMs: 60_000, key: byIp },
+  ]),
+  code: rateLimit(limits, [
+    { name: 'gift-card-code-ip', limit: config.GIFT_CARD_CODES_PER_IP_PER_MINUTE, windowMs: 60_000, key: byIp },
+  ]),
+};
 const relay = createRelay({ pool, broker, onError: (error) => logger.error({ err: error }, 'outbox relay failed') });
 relay.start();
 const orders = await consumeOrders({
@@ -71,6 +92,8 @@ const orders = await consumeOrders({
   loyalty,
   promotions,
   feedback,
+  giftCards,
+  redemptions,
   onError: (error) => logger.error({ err: error }, 'order event failed'),
 });
 
@@ -85,19 +108,24 @@ const server = buildApp({
   feedback,
   feedbackLimit,
   reviewRequests,
+  giftCards,
+  redemptions,
+  giftCardLimits,
   auth,
   csrf: { allowedOrigins: config.CSRF_ALLOWED_ORIGINS, cookieName: config.CSRF_COOKIE },
   staffCookie: config.STAFF_COOKIE,
-  venueId: config.VENUE_ID,
+  venueId,
 }).listen(config.PORT, () => {
   logger.info({ port: config.PORT }, 'listening');
 });
-const reviewWorker = startWorker([reviewRequests.sendDue], REVIEWS_EVERY_MS, (error) =>
-  logger.error({ err: error }, 'review requests failed'),
+const worker = startWorker(
+  [reviewRequests.sendDue, giftCards.sendDueMails, redemptions.retryOpen, giftCards.forgetOld],
+  WORK_EVERY_MS,
+  (error) => logger.error({ err: error }, 'background work failed'),
 );
 listenForShutdown({
   server,
   pool,
   logger,
-  consumers: [reviewWorker, relay, orders, { stop: () => broker.close() }, { stop: async () => valkey.disconnect() }],
+  consumers: [worker, relay, orders, { stop: () => broker.close() }, { stop: async () => valkey.disconnect() }],
 });

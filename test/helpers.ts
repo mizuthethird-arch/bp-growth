@@ -6,8 +6,15 @@ import type { Express, RequestHandler } from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/app.js';
 import { createFeedbackService } from '../src/application/feedback.service.js';
+import { createGiftCardsService, type GiftCardsService } from '../src/application/gift-cards.service.js';
+import {
+  createGiftRedemptionsService,
+  type GiftRedemptionsService,
+} from '../src/application/gift-redemptions.service.js';
 import { createLoyaltyService } from '../src/application/loyalty.service.js';
 import type { ReviewRequestsService } from '../src/application/review-requests.service.js';
+import type { SendGiftCard } from '../src/infrastructure/notify-client.js';
+import type { CallPayments } from '../src/infrastructure/payments-client.js';
 import { createPromotionsService } from '../src/application/promotions.service.js';
 
 export const VENUE_ID = BAR_PRAZA_VENUE_ID;
@@ -64,6 +71,27 @@ export const noReviews: ReviewRequestsService = {
   sendDue: () => Promise.resolve(),
 };
 
+export interface GiftDeps {
+  payments?: CallPayments;
+  sendMail?: SendGiftCard;
+  now?: () => Date;
+}
+/** The gift card services, with a bp-payments and a bp-notify that do not answer unless the test gives them. */
+export function giftServices(
+  pool: DbPool,
+  {
+    payments = () => Promise.resolve(null),
+    sendMail = () => Promise.resolve(false),
+    now = () => new Date(),
+  }: GiftDeps = {},
+): { giftCards: GiftCardsService; redemptions: GiftRedemptionsService } {
+  const common = { pool, venueId: VENUE_ID, payments, now };
+  return {
+    giftCards: createGiftCardsService({ ...common, codeSecret: 'gift-code-secret', sendMail }),
+    redemptions: createGiftRedemptionsService(common),
+  };
+}
+
 const noLimit: RequestHandler = (_req, _res, next) => next();
 
 /** The app under test, wired like main.ts. */
@@ -73,6 +101,7 @@ export function testApp(
   checkLimit: RequestHandler = noLimit,
   feedbackLimit: RequestHandler = noLimit,
   reviewRequests: ReviewRequestsService = noReviews,
+  gifts: GiftDeps & { limits?: { buy: RequestHandler; code: RequestHandler } } = {},
 ): Express {
   return buildApp({
     serviceName: 'bp-growth',
@@ -85,6 +114,8 @@ export function testApp(
     feedback: createFeedbackService({ pool, reviewRequests }),
     feedbackLimit,
     reviewRequests,
+    ...giftServices(pool, gifts),
+    giftCardLimits: gifts.limits ?? { buy: noLimit, code: noLimit },
     auth: identity.auth,
     csrf: { allowedOrigins: [ORIGIN], cookieName: '__Host-bp_csrf' },
     staffCookie: '__Host-bp_s_at',
