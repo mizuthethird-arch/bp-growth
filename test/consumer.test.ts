@@ -18,6 +18,8 @@ let broker: Broker;
 let consumer: Consumer;
 let feedback: ReturnType<typeof createFeedbackService>;
 const onError = vi.fn();
+const onPaid = vi.fn(() => Promise.resolve());
+const onRefunded = vi.fn(() => Promise.resolve());
 
 beforeAll(async () => {
   mysql = await startMysql();
@@ -31,6 +33,8 @@ beforeAll(async () => {
     loyalty: createLoyaltyService({ pool: db.pool }),
     promotions: createPromotionsService({ pool: db.pool }),
     feedback,
+    giftCards: { onPaid },
+    redemptions: { onRefunded },
     onError,
   });
 });
@@ -71,7 +75,13 @@ async function stamps(): Promise<number> {
 describe('the growth.events consumer', () => {
   it('listens to created, collected and cancelled orders on its own queue', () => {
     expect(GROWTH_QUEUE).toBe('growth.events');
-    expect(GROWTH_BINDINGS).toEqual(['order.collected', 'order.cancelled', 'order.created']);
+    expect(GROWTH_BINDINGS).toEqual([
+      'order.collected',
+      'order.cancelled',
+      'order.created',
+      'gift_card.paid',
+      'payment.refunded',
+    ]);
   });
 
   it('adds a stamp for order.collected once, even when the message comes twice, and takes it back on order.cancelled', async () => {
@@ -85,6 +95,25 @@ describe('the growth.events consumer', () => {
     await publish(envelope('order.cancelled', { order_id: order, reason: 'staff', cancelled_by: null }));
     await vi.waitFor(async () => expect(await stamps()).toBe(1), { timeout: 10_000 });
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('passes on the payment of a gift card and the refunds, once each', async () => {
+    const card = randomUUID();
+    const refund = {
+      refund_id: randomUUID(),
+      payment_id: randomUUID(),
+      order_id: randomUUID(),
+      method: 'gift_card',
+      amount_cents: 900,
+    };
+    const paid = envelope('gift_card.paid', { gift_card_id: card, payment_id: randomUUID(), amount_cents: 3000 });
+    await publish(paid);
+    await publish(paid);
+    await publish(envelope('payment.refunded', refund));
+    await vi.waitFor(() => expect(onRefunded).toHaveBeenCalledExactlyOnceWith(expect.anything(), refund), {
+      timeout: 10_000,
+    });
+    expect(onPaid).toHaveBeenCalledExactlyOnceWith(expect.anything(), card);
   });
 
   it('gives no stamp to a guest order', async () => {

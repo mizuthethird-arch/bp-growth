@@ -1,18 +1,29 @@
+import type { EventEnvelope } from '@barpraza/contracts';
 import { consume, type Broker, type Consumer, type DbPool } from '@barpraza/service-kit';
 import type { FeedbackService } from '../application/feedback.service.js';
+import type { GiftCardsService } from '../application/gift-cards.service.js';
+import type { GiftRedemptionsService } from '../application/gift-redemptions.service.js';
 import type { LoyaltyService } from '../application/loyalty.service.js';
 import type { PromotionsService } from '../application/promotions.service.js';
 
 export const GROWTH_QUEUE = 'growth.events';
-export const GROWTH_BINDINGS = ['order.collected', 'order.cancelled', 'order.created'];
+export const GROWTH_BINDINGS = [
+  'order.collected',
+  'order.cancelled',
+  'order.created',
+  'gift_card.paid',
+  'payment.refunded',
+];
 
-/** Adds a stamp for each collected order, takes it back when the order is cancelled and counts the promo code of a created order, once per event. A collected order can also be rated. */
+/** Adds a stamp for each collected order, takes it back when the order is cancelled and counts the promo code of a created order, once per event. A collected order can also be rated. A paid gift card starts to work and gets back what is refunded to it. */
 export function consumeOrders(deps: {
   broker: Broker;
   pool: DbPool;
   loyalty: LoyaltyService;
   promotions: PromotionsService;
   feedback: FeedbackService;
+  giftCards: Pick<GiftCardsService, 'onPaid'>;
+  redemptions: Pick<GiftRedemptionsService, 'onRefunded'>;
   onError: (error: unknown) => void;
 }): Promise<Consumer> {
   return consume({
@@ -21,6 +32,12 @@ export function consumeOrders(deps: {
     queue: GROWTH_QUEUE,
     bindings: GROWTH_BINDINGS,
     handler: async (event, tx) => {
+      if (event.type === 'gift_card.paid') {
+        return deps.giftCards.onPaid(tx, (event as EventEnvelope<'gift_card.paid'>).data.gift_card_id);
+      }
+      if (event.type === 'payment.refunded') {
+        return deps.redemptions.onRefunded(tx, (event as EventEnvelope<'payment.refunded'>).data);
+      }
       const data = event.data as {
         order_id: string;
         number: number;
